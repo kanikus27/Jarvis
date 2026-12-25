@@ -6,30 +6,74 @@
 <title>Jarvis</title>
 <style>
 body{margin:0;background:#000;color:#0ff;font-family:sans-serif;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
-#halka{width:200px;height:200px;border-radius:50%;border:6px solid #0ff;box-shadow:0 0 30px #0ff,inset 0 0 30px #0ff;animation:nefes 3s ease-in-out infinite}
-#halka.uyanik{animation:nefes 0.8s ease-in-out infinite;border-color:#7ff}
+#halka{width:180px;height:180px;border-radius:50%;border:6px solid #0ff;box-shadow:0 0 30px #0ff,inset 0 0 30px #0ff;animation:nefes 3s ease-in-out infinite}
+#halka.uyanik{animation:nefes .8s ease-in-out infinite;border-color:#7ff}
 #halka.calisiyor{animation:don 1s linear infinite;border-style:dashed}
 @keyframes nefes{0%,100%{transform:scale(1);opacity:.6}50%{transform:scale(1.12);opacity:1}}
 @keyframes don{to{transform:rotate(360deg)}}
-#durum{margin-top:40px;font-size:22px;min-height:30px}
-#akis{margin-top:20px;font-size:14px;opacity:.6;width:80%;text-align:center}
-button{margin-top:30px;font-size:20px;padding:14px 36px;border-radius:30px;border:2px solid #0ff;background:none;color:#0ff}
+#durum{margin-top:30px;font-size:20px;min-height:28px;text-align:center;padding:0 20px}
+#akis{margin-top:10px;font-size:13px;opacity:.6;width:85%;text-align:center}
+#bilgi{margin-top:10px;font-size:12px;opacity:.5}
+button{margin:12px 6px 0;font-size:18px;padding:12px 28px;border-radius:30px;border:2px solid #0ff;background:none;color:#0ff}
 </style>
 </head>
 <body>
 <div id="halka"></div>
 <div id="durum">Hazır</div>
 <div id="akis"></div>
+<div id="bilgi"></div>
+<div>
 <button id="basla">Başlat</button>
+<button id="anahtar">Anahtar</button>
+</div>
 <script>
 const halka = document.getElementById("halka");
 const durum = document.getElementById("durum");
 const akis = document.getElementById("akis");
+const bilgi = document.getElementById("bilgi");
 const Tanima = window.SpeechRecognition || window.webkitSpeechRecognition;
 let uyanik = false;
 
-function hal(sinif) { halka.className = sinif || ""; }
+// ---- Hafıza (4 katman, unutma eğrisi) ----
+let hafiza = JSON.parse(localStorage.getItem("jarvis_hafiza") || "[]");
+function kaydet() { localStorage.setItem("jarvis_hafiza", JSON.stringify(hafiza)); }
+function ekle(icerik, katman = "working", onem = 0.5) {
+  hafiza.push({ icerik, katman, onem, olusma: Date.now(), erisim: Date.now() });
+  kaydet();
+}
+function guc(h) {
+  const saat = Math.max(0, (Date.now() - h.erisim) / 3600000);
+  const oran = h.katman === "working" ? 0.08 : 0.015;
+  return h.onem * Math.exp(-oran * saat);
+}
+function hatirla(sorgu, limit = 3) {
+  const kelimeler = sorgu.toLowerCase().split(/\s+/).filter(k => k.length > 3);
+  const bulunan = hafiza.filter(h => kelimeler.some(k => h.icerik.toLowerCase().includes(k)));
+  bulunan.forEach(h => h.erisim = Date.now());
+  bulunan.sort((a, b) => guc(b) - guc(a));
+  kaydet();
+  return bulunan.slice(0, limit);
+}
+function pekistir() {
+  hafiza = hafiza.filter(h => !(h.katman === "working" && guc(h) < 0.12));
+  hafiza.forEach(h => {
+    if (h.katman === "episodic" && h.onem >= 0.8 && guc(h) >= 0.5) h.katman = "semantic";
+  });
+  kaydet();
+}
+pekistir();
+setInterval(pekistir, 30 * 60 * 1000);
 
+// ---- Kendi durumu ve eleştirmen ----
+const ben = { ad: "Jarvis", ruh: "sakin", guven: 0.85 };
+function elestir(taslak) {
+  const puan = taslak.trim().length > 10 ? 0.8 : 0.45;
+  ben.guven = puan;
+  return puan;
+}
+
+// ---- Ses ----
+function hal(s) { halka.className = s || ""; }
 function soyle(m) {
   const s = new SpeechSynthesisUtterance(m);
   s.lang = "tr-TR";
@@ -37,9 +81,35 @@ function soyle(m) {
   durum.textContent = m;
 }
 
-function calistir(k) {
+// ---- Yapay zekâ (isteğe bağlı) ----
+async function yapayZeka(soru, baglam) {
+  const anahtar = localStorage.getItem("jarvis_anahtar");
+  if (!anahtar) return null;
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": anahtar,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-5",
+        max_tokens: 300,
+        system: "Sen Jarvis'sin, Ömer Faruk'un sesli asistanısın. Türkçe, kısa ve samimi cevap ver. İlgili hafıza: " + baglam.join(" | "),
+        messages: [{ role: "user", content: soru }]
+      })
+    });
+    const v = await r.json();
+    return (v.content && v.content[0] && v.content[0].text) || null;
+  } catch (e) { return null; }
+}
+
+// ---- Komutlar ----
+async function calistir(k) {
   hal("calisiyor");
-  setTimeout(() => hal(""), 2000);
+  ekle(k, "working", 0.6);
   if (k.includes("youtube")) {
     soyle("YouTube açılıyor");
     window.open("https://www.youtube.com", "_blank");
@@ -47,11 +117,25 @@ function calistir(k) {
     soyle("Müzik açılıyor");
     window.open("https://www.youtube.com/results?search_query=müzik", "_blank");
   } else {
-    soyle("Bunu henüz bilmiyorum");
+    const baglam = hatirla(k).map(h => h.icerik);
+    let cevap = await yapayZeka(k, baglam);
+    if (!cevap) cevap = localStorage.getItem("jarvis_anahtar")
+      ? "Şu an cevap alamadım."
+      : "Sohbet için önce Anahtar düğmesinden anahtarı gir.";
+    elestir(cevap);
+    soyle(cevap);
   }
+  bilgi.textContent = "Hafıza: " + hafiza.length + " | Güven: " + ben.guven;
+  setTimeout(() => hal(""), 1500);
 }
 
+document.getElementById("anahtar").onclick = () => {
+  const a = prompt("Anthropic API anahtarını yapıştır:");
+  if (a) { localStorage.setItem("jarvis_anahtar", a.trim()); soyle("Anahtar kaydedildi"); }
+};
+
 document.getElementById("basla").onclick = () => {
+  if (!Tanima) { soyle("Bu tarayıcı ses tanımayı desteklemiyor"); return; }
   const t = new Tanima();
   t.lang = "tr-TR";
   t.continuous = true;
@@ -67,7 +151,7 @@ document.getElementById("basla").onclick = () => {
       calistir(k);
     }
   };
-  t.onend = () => t.start();
+  t.onend = () => { try { t.start(); } catch (e) {} };
   t.start();
   soyle("Dinliyorum");
 };
