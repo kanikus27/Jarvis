@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title>
+<style>
+body{margin:0;background:#000;color:#0ff;font-family:sans-serif;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#halka{width:200px;height:200px;border-radius:50%;border:6px solid #0ff;box-shadow:0 0 30px #0ff,inset 0 0 30px #0ff;animation:nefes 3s ease-in-out infinite}
+#halka.uyanik{animation:nefes 0.8s ease-in-out infinite;border-color:#7ff}
+#halka.calisiyor{animation:don 1s linear infinite;border-style:dashed}
+@keyframes nefes{0%,100%{transform:scale(1);opacity:.6}50%{transform:scale(1.12);opacity:1}}
+@keyframes don{to{transform:rotate(360deg)}}
+#durum{margin-top:40px;font-size:22px;min-height:30px}
+#akis{margin-top:20px;font-size:14px;opacity:.6;width:80%;text-align:center}
+button{margin-top:30px;font-size:20px;padding:14px 36px;border-radius:30px;border:2px solid #0ff;background:none;color:#0ff}
+</style>
+</head>
+<body>
+<div id="halka"></div>
+<div id="durum">Hazır</div>
+<div id="akis"></div>
+<button id="basla">Başlat</button>
+<script>
+const halka = document.getElementById("halka");
+const durum = document.getElementById("durum");
+const akis = document.getElementById("akis");
+const Tanima = window.SpeechRecognition || window.webkitSpeechRecognition;
+let uyanik = false;
+
+function hal(sinif) { halka.className = sinif || ""; }
+
+function soyle(m) {
+  const s = new SpeechSynthesisUtterance(m);
+  s.lang = "tr-TR";
+  speechSynthesis.speak(s);
+  durum.textContent = m;
+}
+
+function calistir(k) {
+  hal("calisiyor");
+  setTimeout(() => hal(""), 2000);
+  if (k.includes("youtube")) {
+    soyle("YouTube açılıyor");
+    window.open("https://www.youtube.com", "_blank");
+  } else if (k.includes("müzik")) {
+    soyle("Müzik açılıyor");
+    window.open("https://www.youtube.com/results?search_query=müzik", "_blank");
+  } else {
+    soyle("Bunu henüz bilmiyorum");
+  }
+}
+
+document.getElementById("basla").onclick = () => {
+  const t = new Tanima();
+  t.lang = "tr-TR";
+  t.continuous = true;
+  t.onresult = (e) => {
+    const k = e.results[e.results.length - 1][0].transcript.toLowerCase();
+    akis.textContent = "Duydum: " + k;
+    if (k.includes("jarvis")) {
+      const geri = k.split("jarvis").pop().trim();
+      if (geri) { uyanik = false; calistir(geri); }
+      else { uyanik = true; hal("uyanik"); soyle("Efendim?"); }
+    } else if (uyanik) {
+      uyanik = false;
+      calistir(k);
+    }
+  };
+  t.onend = () => t.start();
+  t.start();
+  soyle("Dinliyorum");
+};
+</script>
+</body>
+</html>
